@@ -22,6 +22,7 @@ export type Database = {
           duration: string | null
           id: string
           instructor: string | null
+          is_featured: boolean
           is_published: boolean
           level: string | null
           long_description: string | null
@@ -39,6 +40,7 @@ export type Database = {
           duration?: string | null
           id?: string
           instructor?: string | null
+          is_featured?: boolean
           is_published?: boolean
           level?: string | null
           long_description?: string | null
@@ -56,6 +58,7 @@ export type Database = {
           duration?: string | null
           id?: string
           instructor?: string | null
+          is_featured?: boolean
           is_published?: boolean
           level?: string | null
           long_description?: string | null
