@@ -35,12 +35,26 @@ function HomePage() {
   const [courses, setCourses] = useState<Course[]>([]);
 
   useEffect(() => {
-    supabase
-      .from("courses")
-      .select("id,slug,title,description,price,original_price,thumbnail_url,instructor,duration,level,category")
-      .eq("is_published", true)
-      .limit(6)
-      .then(({ data }) => setCourses(data ?? []));
+    async function load() {
+      const { data: featured } = await supabase
+        .from("courses")
+        .select("id,slug,title,description,price,original_price,thumbnail_url,instructor,duration,level,category")
+        .eq("is_published", true)
+        .eq("is_featured", true)
+        .limit(6);
+      if (featured && featured.length > 0) {
+        setCourses(featured);
+        return;
+      }
+      const { data } = await supabase
+        .from("courses")
+        .select("id,slug,title,description,price,original_price,thumbnail_url,instructor,duration,level,category")
+        .eq("is_published", true)
+        .order("created_at", { ascending: false })
+        .limit(6);
+      setCourses(data ?? []);
+    }
+    load();
   }, []);
 
   return (
