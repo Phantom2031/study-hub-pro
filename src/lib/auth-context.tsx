@@ -48,9 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", userId)
-      .maybeSingle();
-    setRole((data?.role as Role) ?? "student");
+      .eq("user_id", userId);
+    const roles = (data ?? []).map((r) => r.role as Role);
+    // Admin wins if user has multiple roles
+    if (roles.includes("admin")) setRole("admin");
+    else if (roles.length > 0) setRole(roles[0]);
+    else setRole("student");
   }
 
   async function signIn(email: string, password: string) {
