@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Loader2, Shield, Save, Plus, Eye, Check, X, Trash2 } from "lucide-react";
+import { Loader2, Shield, Save, Plus, Eye, Check, X, Trash2, FolderOpen, Star } from "lucide-react";
 import { toast } from "sonner";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth-context";
 import { supabase } from "@/integrations/supabase/client";
+import { CourseContentDialog } from "@/components/admin/CourseContentDialog";
+import { UsersTab } from "@/components/admin/UsersTab";
 
 export const Route = createFileRoute("/admin")({
   component: AdminPage,
@@ -60,13 +62,15 @@ function AdminPage() {
 
       <section className="container mx-auto px-4 py-8 flex-1">
         <Tabs defaultValue="payments">
-          <TabsList className="mb-6">
+          <TabsList className="mb-6 flex-wrap h-auto">
             <TabsTrigger value="payments">Payments</TabsTrigger>
             <TabsTrigger value="courses">Courses</TabsTrigger>
+            <TabsTrigger value="users">Buyers</TabsTrigger>
             <TabsTrigger value="settings">UPI settings</TabsTrigger>
           </TabsList>
           <TabsContent value="payments"><PaymentsTab /></TabsContent>
           <TabsContent value="courses"><CoursesTab /></TabsContent>
+          <TabsContent value="users"><UsersTab /></TabsContent>
           <TabsContent value="settings"><SettingsTab /></TabsContent>
         </Tabs>
       </section>
@@ -237,6 +241,7 @@ function CoursesTab() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<any | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [contentCourse, setContentCourse] = useState<{ id: string; title: string } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -253,6 +258,12 @@ function CoursesTab() {
     else { toast.success("Course deleted"); load(); }
   }
 
+  async function toggleFeatured(c: any) {
+    const { error } = await supabase.from("courses").update({ is_featured: !c.is_featured }).eq("id", c.id);
+    if (error) toast.error(error.message);
+    else load();
+  }
+
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
@@ -267,17 +278,28 @@ function CoursesTab() {
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {courses.map((c) => (
-            <div key={c.id} className="rounded-2xl border border-border/60 bg-card overflow-hidden">
+            <div key={c.id} className="rounded-2xl border border-border/60 bg-card overflow-hidden flex flex-col">
               {c.thumbnail_url && <img src={c.thumbnail_url} alt="" className="w-full aspect-video object-cover" />}
-              <div className="p-4">
+              <div className="p-4 flex-1 flex flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-semibold line-clamp-2">{c.title}</h3>
-                  <Badge variant={c.is_published ? "default" : "outline"} className="flex-shrink-0">{c.is_published ? "Live" : "Draft"}</Badge>
+                  <div className="flex flex-col gap-1 items-end">
+                    <Badge variant={c.is_published ? "default" : "outline"} className="flex-shrink-0">{c.is_published ? "Live" : "Draft"}</Badge>
+                    {c.is_featured && <Badge variant="outline" className="border-warning/50 text-warning text-[10px]">Featured</Badge>}
+                  </div>
                 </div>
                 <p className="mt-2 text-sm text-gradient-primary font-bold">₹{c.price}</p>
-                <div className="mt-3 flex gap-2">
-                  <Button size="sm" variant="outline" className="flex-1" onClick={() => { setEditing(c); setShowForm(true); }}>Edit</Button>
-                  <Button size="sm" variant="ghost" onClick={() => deleteCourse(c.id)}><Trash2 className="h-4 w-4" /></Button>
+                <div className="mt-auto pt-3 grid grid-cols-2 gap-2">
+                  <Button size="sm" variant="hero" className="col-span-2" onClick={() => setContentCourse({ id: c.id, title: c.title })}>
+                    <FolderOpen className="h-4 w-4" /> Manage content
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => { setEditing(c); setShowForm(true); }}>Edit</Button>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="ghost" className="flex-1" onClick={() => toggleFeatured(c)} title="Toggle featured">
+                      <Star className={`h-4 w-4 ${c.is_featured ? "fill-warning text-warning" : ""}`} />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => deleteCourse(c.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -286,6 +308,12 @@ function CoursesTab() {
       )}
 
       <CourseFormDialog open={showForm} onOpenChange={setShowForm} initial={editing} onSaved={() => { setShowForm(false); load(); }} />
+      <CourseContentDialog
+        open={!!contentCourse}
+        onOpenChange={(o) => !o && setContentCourse(null)}
+        courseId={contentCourse?.id ?? null}
+        courseTitle={contentCourse?.title ?? ""}
+      />
     </div>
   );
 }
@@ -298,11 +326,11 @@ function CourseFormDialog({ open, onOpenChange, initial, onSaved }: {
 
   useEffect(() => {
     if (open) {
-      setForm(initial ?? {
+    setForm(initial ?? {
         title: "", slug: "", description: "", long_description: "",
         price: 499, original_price: 1499, thumbnail_url: "",
         instructor: "", duration: "", level: "Beginner", category: "",
-        is_published: true,
+        is_published: true, is_featured: false,
       });
     }
   }, [open, initial]);
@@ -322,6 +350,7 @@ function CourseFormDialog({ open, onOpenChange, initial, onSaved }: {
       level: form.level || null,
       category: form.category || null,
       is_published: !!form.is_published,
+      is_featured: !!form.is_featured,
     };
     const { error } = initial
       ? await supabase.from("courses").update(payload).eq("id", initial.id)
@@ -353,10 +382,16 @@ function CourseFormDialog({ open, onOpenChange, initial, onSaved }: {
             <div><Label>Duration</Label><Input value={form.duration ?? ""} onChange={(e) => setForm({ ...form, duration: e.target.value })} placeholder="40 hours" /></div>
             <div><Label>Category</Label><Input value={form.category ?? ""} onChange={(e) => setForm({ ...form, category: e.target.value })} /></div>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={!!form.is_published} onChange={(e) => setForm({ ...form, is_published: e.target.checked })} />
-            Published
-          </label>
+          <div className="flex flex-wrap gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!form.is_published} onChange={(e) => setForm({ ...form, is_published: e.target.checked })} />
+              Published
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
+              Featured / Popular
+            </label>
+          </div>
           <Button variant="hero" onClick={save} disabled={saving} className="w-full">
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save
           </Button>
